@@ -173,8 +173,14 @@ java MemoryGameGUI
 
 ## 📸 遊戲截圖
 
-> 可在此處補上主畫面、翻牌中、排行榜與過關結算截圖（例如放置於 `screenshots/` 資料夾）。
+### 遊戲主畫面（簡單 4x4）
+![遊戲主畫面](screenshots/main.png)
 
+### 翻牌配對進行中
+![遊戲進行中](screenshots/playing.png)
+
+### Top 10 排行榜
+![排行榜](screenshots/leaderboard.png)
 ---
 
 ## 👤 作者與課程資訊
