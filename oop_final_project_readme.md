@@ -183,7 +183,6 @@ java MemoryGameGUI
 ![排行榜](screenshots/leaderboard.png)
 ---
 
-## 👤 作者與課程資訊
+## 👤 課程資訊
 
 - **課程名稱**：物件導向程式設計 (Object-Oriented Programming)
-- **作者**：（請填寫姓名 / 學號）
