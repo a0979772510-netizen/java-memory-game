@@ -1,109 +1,183 @@
-# Java OOP 翻牌配對記憶遊戲 (Memory Card Matching Game)
+# Java OOP 翻牌配對遊戲 (Memory Card Game)
 
-本專案為「物件導向程式設計」期末專題，使用 Java Swing 開發具備圖形化介面（GUI）的翻牌配對遊戲。程式架構嚴格遵循物件導向設計原則（封裝、繼承、多型與設計模式），並整合難度切換、選配特殊牌組、回合數獎勵計算與本地端 CSV 排行榜系統。
-
----
-
-## ✨ 專案功能特色
-
-1. **多樣化難度等級**：
-   - 提供 **簡單 (4×4)**、**中等 (4×6)**、**困難 (6×6)** 三種網格大小。
-   - 依難度動態調整視窗尺寸與過關獎勵基準步數（15 / 24 / 36 步）。
-
-2. **選配特殊牌機制**：
-   - 透過介面上方的 `啟用特殊牌` 核取方塊，玩家可自由選擇「純字牌模式」或「特殊牌模式」。
-   - **一般字牌 (`A, B, C...`)**：配對成功 `+10` 分，計入過關進度。
-   - **加分牌 (`★`)**：配對成功 `+50` 分，不計入過關進度。
-   - **炸彈牌 (`爆 / 雷`)**：配對成功 `-30` 分並跳出警告視窗，不計入過關進度。
-
-3. **彈性過關條件與即時回饋**：
-   - 採用多型判斷過關條件，**只要將場上所有「英文字牌」配對完成即可結束過關**，不需強迫翻完炸彈或加分牌。
-   - 介面即時顯示當前分數、嘗試步數與字牌完成進度。
-
-4. **回合數動態獎勵加分**：
-   - 過關時若實際步數低於該難度的目標基準步數，每少用 1 步額外給予 `+10` 分獎勵（公式：`Math.max(0, (目標步數 - 實際步數) * 10)`）。
-
-5. **歷史排行榜系統 (CSV 持久化)**：
-   - 成績自動儲存於同目錄下的 `leaderboard.csv`，重啟程式資料不遺失（亦向下相容舊版 4 欄格式）。
-   - 排序規則：**分數高 → 低**，同分時 **步數少 → 多**，若分數與步數皆相同則 **最新破關紀錄排在最上面**（依據 `timestamp` 時間戳記）。
-   - 排行榜內建 **清除排行榜** 按鈕（僅清除當前難度，並附有二次確認防呆機制）。
-
-6. **完善的遊戲體驗**：
-   - 內建 **規則說明** 視窗，清楚列出計分方式、獎勵標準與排行榜規則。
-   - **重新開始** 按鈕會自動中斷尚未結束的蓋牌倒數計時器（`Timer`），並立即重新洗牌開局。
+這是一個使用 **Java Swing** 開發的翻牌配對遊戲，為物件導向程式設計（OOP）課程期末專案。遊戲結合了難度選擇、特殊牌組（加分牌 / 炸彈牌）、回合數獎勵加分、重新洗牌機制，以及支援本地 CSV 讀寫的 Top 10 排行榜系統。
 
 ---
 
-## 🏗️ 物件導向架構設計
+## ✨ 專案特色與功能
 
-本專案將邏輯與介面集中於單一檔案 `MemoryGameGUI.java` 中，並透過以下類別實現高內聚、低耦合的 OOP 設計：
-
-| 類別 / 介面 / 列舉 | OOP 概念 / 設計模式 | 職責說明 |
-| :--- | :--- | :--- |
-| `Difficulty` (`enum`) | **封裝 (Encapsulation)** | 封裝各難度的行列數、視窗寬高、基準步數，並內建 `calculateAttemptsBonus()` 獎勵計算方法。 |
-| `CardButton` (`abstract class`) | **抽象化、繼承、多型** | 繼承自 `JButton`，封裝卡片翻開與配對狀態；定義抽象方法 `getMatchedColor()`、`onMatch()` 與 `countsTowardWin()`。 |
-| `NormalCard` / `BonusCard` / `BombCard` | **繼承、多型 (Polymorphism)** | 繼承 `CardButton`，各自覆寫外觀顏色、配對時的分數/提示效果，以及是否計入勝利條件。 |
-| `CardFactory` | **簡單工廠模式 (Simple Factory)** | 依據難度與 `enableSpecialCards` 旗標，動態生成對應數量的字牌與特殊牌，並執行洗牌（`Collections.shuffle`）。 |
-| `ScoreRecord` | **介面實作 (`Comparable`)** | 封裝玩家名稱、難度、分數、步數與時間戳記；實作 `compareTo()` 定義多層次排序規則，並提供 CSV 轉換方法。 |
-| `LeaderboardManager` | **職責分離 (SRP)** | 專責管理排行榜清單的讀取、寫入（`leaderboard.csv`）、排序篩選 Top 10 以及指定難度清除。 |
-| `MemoryGameGUI` | **GUI 控制與事件驅動** | 繼承自 `JFrame`，負責 Swing 排版、使用者互動事件處理、蓋牌延遲計時器管理與遊戲流程控制。 |
-
----
-
-## 🛠️ 環境需求與執行方式
-
-### 環境需求
-- **Java Development Kit (JDK)**：建議使用 **JDK 8** 或以上版本。
-- **支援中文字體**：介面預設使用 `Microsoft JhengHei`（微軟正黑體），於 Windows 環境可獲得最佳排版效果。
-
-### 編譯與執行
-
-1. **使用命令列 (Terminal / CMD)**：
-   ```bash
-   # 編譯原始碼（建議加上 UTF-8 編碼參數避免中文亂碼）
-   javac -encoding UTF-8 MemoryGameGUI.java
-
-   # 執行遊戲
-   java MemoryGameGUI
-   ```
-
-2. **使用 Eclipse / IntelliJ IDEA**：
-   - 建立一個新的 Java 專案，將 `MemoryGameGUI.java` 放入 `src` 目錄下。
-   - 確認專案編碼為 `UTF-8`。
-   - 直接執行 `MemoryGameGUI` 類別內的 `main` 方法即可。
+- **多難度模式 (`Difficulty` Enum)**
+  - **簡單 (4×4)**：8 對卡片｜視窗寬度 680px｜目標步數 15 步
+  - **中等 (4×6)**：12 對卡片｜視窗寬度 720px｜目標步數 24 步
+  - **困難 (6×6)**：18 對卡片｜視窗寬度 720px｜目標步數 36 步
+- **多型特殊牌與選配機制 (`CardButton` & `CardFactory`)**
+  - 可透過介面右上角「啟用特殊牌」核取方塊自由切換純字牌模式或特殊牌模式。
+  - **一般字牌 (`A`~`X`)**：配對成功 **+10 分**，計入過關進度。
+  - **加分牌 (`★`)**：配對成功 **+50 分**，不計入過關進度。
+  - **炸彈牌 (`爆` / `雷`)**：配對成功 **-30 分**並跳出警告視窗，不計入過關進度（困難模式會額外增加一組炸彈牌）。
+  - **過關條件**：只要將場上所有**一般英文字牌**配對完成即可過關，無需翻完所有特殊牌。
+- **回合數動態獎勵**
+  - 過關時若實際步數低於該難度的目標步數（15 / 24 / 36），**每少用 1 步額外 +10 分**（最少 0 分）。
+- **重新開始與洗牌保護**
+  - 按下「重新開始」會立即中斷進行中的蓋牌倒數計時器（`flipBackTimer`），重置分數與步數並重新洗牌開新局。
+- **本地排行榜系統 (`LeaderboardManager` & `ScoreRecord`)**
+  - 成績自動儲存於同目錄下的 `leaderboard.csv`，重開程式紀錄依然保留。
+  - **排序規則**：依序比較 **分數高 → 低** ＞ **步數少 → 多** ＞ **時間新 → 舊**（同分同回合數時，最新紀錄排在最上方）。
+  - 顯示各難度 **Top 10**，並於排行榜視窗內建「**清除排行榜**」按鈕（僅清除目前難度，附帶二次確認提示）。
+- **規則說明視窗**
+  - 內建完整計分、特殊牌效果與回合獎勵說明視窗。
 
 ---
 
-## 📁 檔案結構
+## 🏗️ 系統架構與 UML 類別圖
 
-```text
-.
-├── MemoryGameGUI.java   # 主程式與所有 OOP 類別原始碼
-├── leaderboard.csv      # 執行並登錄成績後自動生成的排行榜紀錄檔
-└── README.md            # 專案說明文件
+本專案運用 **抽象類別、繼承、多型、列舉、簡單工廠模式（Simple Factory）** 以及 **`Comparable` 介面** 進行設計：
+
+```mermaid
+classDiagram
+    class MemoryGameGUI {
+        -Difficulty currentDifficulty
+        -boolean enableSpecialCards
+        -LeaderboardManager leaderboardManager
+        -CardButton firstCard
+        -CardButton secondCard
+        -Timer flipBackTimer
+        -int attempts
+        -int score
+        -int matchedNormalPairs
+        -int totalNormalPairs
+        +addScore(int delta)
+        +setStatusMessage(String msg)
+        -startNewGame(Difficulty, boolean)
+        -handleCardClick(CardButton)
+        -checkMatch()
+        -showLeaderboardDialog(Difficulty)
+        -showRulesDialog()
+    }
+
+    class Difficulty {
+        <<enumeration>>
+        EASY
+        MEDIUM
+        HARD
+        -String displayName
+        -int rows
+        -int cols
+        -int windowWidth
+        -int windowHeight
+        -int targetAttempts
+        +getTotalPairs() int
+        +calculateAttemptsBonus(int) int
+    }
+
+    class CardButton {
+        <<abstract>>
+        #String symbol
+        #boolean isFaceUp
+        #boolean isMatched
+        +flipUp()
+        +flipDown()
+        +setMatched()
+        #getMatchedColor()* Color
+        +onMatch(MemoryGameGUI)*
+        +countsTowardWin()* boolean
+    }
+
+    class NormalCard {
+        #getMatchedColor() Color
+        +onMatch(MemoryGameGUI)
+        +countsTowardWin() boolean
+    }
+
+    class BonusCard {
+        #getMatchedColor() Color
+        +onMatch(MemoryGameGUI)
+        +countsTowardWin() boolean
+    }
+
+    class BombCard {
+        #getMatchedColor() Color
+        +onMatch(MemoryGameGUI)
+        +countsTowardWin() boolean
+    }
+
+    class CardFactory {
+        +createDeck(Difficulty, boolean)$ List~CardButton~
+    }
+
+    class LeaderboardManager {
+        -List~ScoreRecord~ records
+        +addRecord(ScoreRecord)
+        +clearRecords(Difficulty)
+        +getTopRecords(Difficulty, int) List~ScoreRecord~
+        -loadFromFile()
+        -saveToFile()
+    }
+
+    class ScoreRecord {
+        -String playerName
+        -Difficulty difficulty
+        -int score
+        -int attempts
+        -long timestamp
+        +compareTo(ScoreRecord) int
+        +toCsvLine() String
+        +fromCsvLine(String)$ ScoreRecord
+    }
+
+    %% 類別關係
+    CardButton <|-- NormalCard : 繼承
+    CardButton <|-- BonusCard : 繼承
+    CardButton <|-- BombCard : 繼承
+
+    MemoryGameGUI *-- LeaderboardManager : 組合
+    MemoryGameGUI o-- CardButton : 管理盤面
+    MemoryGameGUI --> Difficulty : 使用
+    MemoryGameGUI ..> CardFactory : 依賴 (取得牌組)
+
+    CardFactory ..> CardButton : 建立 (多型)
+    CardFactory ..> Difficulty : 讀取規格
+
+    LeaderboardManager o-- ScoreRecord : 維護紀錄
+    ScoreRecord --> Difficulty : 記錄難度
 ```
 
-### `leaderboard.csv` 資料格式
-每行代表一筆過關紀錄，欄位以半形逗號分隔：
-```csv
-玩家名稱,難度Enum,最終總分,總步數,時間戳記(毫秒)
-Alice,EASY,130,10,1734750000000
+---
+
+## 🛠️ 開發環境與執行方式
+
+### 需求環境
+- **JDK 8** 或以上版本（無須任何第三方外部函式庫）
+- 支援 IDE（如 Eclipse、IntelliJ IDEA、VS Code）或直接使用終端機指令編譯執行
+
+### 使用終端機編譯與執行
+```bash
+# 編譯（建議加上 -encoding UTF-8 避免中文亂碼）
+javac -encoding UTF-8 MemoryGameGUI.java
+
+# 執行遊戲
+java MemoryGameGUI
 ```
 
 ---
 
-## 🎮 遊戲操作說明
+## 📂 專案檔案與資料格式
 
-1. **選擇難度**：透過左上角下拉選單切換 `簡單 (4x4)`、`中等 (4x6)`、`困難 (6x6)`。
-2. **特殊牌設定**：勾選或取消 `啟用特殊牌` 會立即重新洗牌並套用新牌組。
-3. **翻牌配對**：點擊兩張背面為 `?` 的卡片；若符號相同即消除並觸發卡片效果，不同則於 `0.8` 秒後自動蓋回。
-4. **查看規則與排行**：可隨時點擊上方 `規則說明` 或 `排行榜` 按鈕。
-5. **重新開始**：遊戲進行中可隨時點擊 `重新開始`，分數與步數將歸零並重新洗牌。
+- `MemoryGameGUI.java`：主程式原始碼（包含難度設定、卡片類別階層、牌組工廠、排行榜管理與 Swing GUI）
+- `leaderboard.csv`：遊戲過關後自動產生的排行榜紀錄檔（未列入版控）
+  - 格式：`玩家名稱,難度代碼,分數,步數,時間戳記(毫秒)`
+  - 範例：`Alice,EASY,150,12,1713600000000`
+  - 向上相容舊版 4 欄位格式（缺少時間戳記時預設為 `0`）。
 
 ---
 
-## 💡 未來可擴充方向
-- 新增 **遊戲計時器（秒數）**，並納入排行榜排序依據或額外獎勵。
-- 加入 **翻牌與配對音效**（使用 `javax.sound.sampled`）。
-- 支援 **自訂卡片主題**（例如圖片 icon、表情符號或成語配對）。
-- 增加 **記憶提示功能**（開局時先亮牌 2 秒供玩家記憶）。
+## 📸 遊戲截圖
+
+> 可在此處補上主畫面、翻牌中、排行榜與過關結算截圖（例如放置於 `screenshots/` 資料夾）。
+
+---
+
+## 👤 作者與課程資訊
+
+- **課程名稱**：物件導向程式設計 (Object-Oriented Programming)
+- **作者**：（請填寫姓名 / 學號）
