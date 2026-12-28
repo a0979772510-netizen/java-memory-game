@@ -8,18 +8,21 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-// 1. 難度列舉 (Enum)：包含視窗寬度與基準步數
+/**
+ * 1. 難度列舉 (Enum)
+ * 封裝每個難度的名稱、棋盤行列數、視窗大小以及回合數獎勵的基準步數。
+ */
 enum Difficulty {
     EASY("簡單 (4x4)", 4, 4, 680, 560, 15),
     MEDIUM("中等 (4x6)", 4, 6, 720, 560, 24),
     HARD("困難 (6x6)", 6, 6, 720, 740, 36);
 
-    private final String displayName;
-    private final int rows;
-    private final int cols;
-    private final int windowWidth;
-    private final int windowHeight;
-    private final int targetAttempts; // 基準步數
+    private final String displayName;     // 顯示於下拉選單與對話框的文字
+    private final int rows;               // 牌桌列數
+    private final int cols;               // 牌桌行數
+    private final int windowWidth;        // 對應視窗寬度（確保工具列不換行）
+    private final int windowHeight;       // 對應視窗高度
+    private final int targetAttempts;     // 目標基準步數（低於此步數可獲得額外加分）
 
     Difficulty(String displayName, int rows, int cols, int windowWidth, int windowHeight, int targetAttempts) {
         this.displayName = displayName;
@@ -32,12 +35,16 @@ enum Difficulty {
 
     public int getRows() { return rows; }
     public int getCols() { return cols; }
-    public int getTotalPairs() { return (rows * cols) / 2; }
+    public int getTotalPairs() { return (rows * cols) / 2; } // 計算總配對數
     public int getWindowWidth() { return windowWidth; }
     public int getWindowHeight() { return windowHeight; }
     public int getTargetAttempts() { return targetAttempts; }
 
-    // 計算回合數獎勵分（每少用 1 步 +10 分，最少為 0 分）
+    /**
+     * 計算回合數獎勵分
+     * @param actualAttempts 玩家實際使用的總步數
+     * @return 每少於目標步數 1 步 +10 分，若超過目標步數則為 0 分
+     */
     public int calculateAttemptsBonus(int actualAttempts) {
         return Math.max(0, (targetAttempts - actualAttempts) * 10);
     }
@@ -46,20 +53,23 @@ enum Difficulty {
     public String toString() { return displayName; }
 }
 
-// 2. 成績紀錄類別：實作 Comparable 定義排序規則（含時間戳記）
+/**
+ * 2. 成績紀錄類別 (ScoreRecord)
+ * 實作 Comparable 介面，定義排行榜的排序規則，並提供 CSV 序列化／反序列化方法。
+ */
 class ScoreRecord implements Comparable<ScoreRecord> {
     private final String playerName;
     private final Difficulty difficulty;
     private final int score;
     private final int attempts;
-    private final long timestamp; // 紀錄建立時間（毫秒）
+    private final long timestamp; // 紀錄建立時間（毫秒），用於同分同回合時排序
 
-    // 給「新破關紀錄」用，自動記錄當下時間
+    // 建構子：給「新破關紀錄」使用，自動記錄當下系統時間
     public ScoreRecord(String playerName, Difficulty difficulty, int score, int attempts) {
         this(playerName, difficulty, score, attempts, System.currentTimeMillis());
     }
 
-    // 給「從 CSV 讀回舊紀錄」用，保留原本的時間戳記
+    // 建構子：給「從 CSV 讀回舊紀錄」使用，保留原本的時間戳記
     public ScoreRecord(String playerName, Difficulty difficulty, int score, int attempts, long timestamp) {
         this.playerName = playerName;
         this.difficulty = difficulty;
@@ -74,7 +84,12 @@ class ScoreRecord implements Comparable<ScoreRecord> {
     public int getAttempts() { return attempts; }
     public long getTimestamp() { return timestamp; }
 
-    // 排序規則：1. 分數高到低 -> 2. 步數少到多 -> 3. 時間新到舊
+    /**
+     * 排行榜排序規則：
+     * 1. 分數高者優先（降冪）
+     * 2. 分數相同時，步數少者優先（升冪）
+     * 3. 步數也相同時，時間新者優先（降冪，最新紀錄排最上面）
+     */
     @Override
     public int compareTo(ScoreRecord other) {
         if (this.score != other.score) {
@@ -86,10 +101,12 @@ class ScoreRecord implements Comparable<ScoreRecord> {
         return Long.compare(other.timestamp, this.timestamp);
     }
 
+    // 將物件轉換為 CSV 格式字串（避免玩家名稱包含逗號破壞格式）
     public String toCsvLine() {
         return playerName.replace(",", " ") + "," + difficulty.name() + "," + score + "," + attempts + "," + timestamp;
     }
 
+    // 從 CSV 字串還原為 ScoreRecord 物件（相容缺少 timestamp 的舊版 4 欄格式）
     public static ScoreRecord fromCsvLine(String line) {
         String[] parts = line.split(",");
         if (parts.length < 4) return null;
@@ -101,20 +118,24 @@ class ScoreRecord implements Comparable<ScoreRecord> {
             long ts = (parts.length >= 5) ? Long.parseLong(parts[4]) : 0L;
             return new ScoreRecord(name, diff, sc, att, ts);
         } catch (IllegalArgumentException e) {
-            return null;
+            return null; // 若該行資料格式損毀則忽略
         }
     }
 }
 
-// 3. 排行榜管理類別：負責讀寫檔案、排序篩選與清除紀錄
+/**
+ * 3. 排行榜管理類別 (LeaderboardManager)
+ * 負責排行榜紀錄的讀取、新增、排序篩選、清除與本地 CSV 存檔。
+ */
 class LeaderboardManager {
     private static final String FILE_NAME = "leaderboard.csv";
     private final List<ScoreRecord> records = new ArrayList<>();
 
     public LeaderboardManager() {
-        loadFromFile();
+        loadFromFile(); // 初始化時自動讀取既有紀錄
     }
 
+    // 新增一筆成績，重新排序後立即寫入檔案
     public void addRecord(ScoreRecord record) {
         records.add(record);
         Collections.sort(records);
@@ -127,6 +148,7 @@ class LeaderboardManager {
         saveToFile();
     }
 
+    // 取得指定難度的前 N 名紀錄
     public List<ScoreRecord> getTopRecords(Difficulty difficulty, int limit) {
         List<ScoreRecord> filtered = new ArrayList<>();
         for (ScoreRecord r : records) {
@@ -141,6 +163,7 @@ class LeaderboardManager {
         return filtered;
     }
 
+    // 從 leaderboard.csv 載入紀錄
     private void loadFromFile() {
         File file = new File(FILE_NAME);
         if (!file.exists()) return;
@@ -158,6 +181,7 @@ class LeaderboardManager {
         }
     }
 
+    // 將目前所有紀錄覆寫至 leaderboard.csv
     private void saveToFile() {
         try (PrintWriter pw = new PrintWriter(new FileWriter(FILE_NAME))) {
             for (ScoreRecord r : records) {
@@ -169,14 +193,18 @@ class LeaderboardManager {
     }
 }
 
-// 4. 抽象卡片父類別 (Abstract Class)
+/**
+ * 4. 抽象卡片父類別 (Abstract Class)
+ * 繼承自 JButton，封裝卡片共同狀態（符號、翻面、配對完成），
+ * 並透過抽象方法實現子類別的多型行為。
+ */
 abstract class CardButton extends JButton {
-    protected final String symbol;
-    protected boolean isFaceUp;
-    protected boolean isMatched;
+    protected final String symbol;   // 卡片正面符號
+    protected boolean isFaceUp;      // 是否翻開
+    protected boolean isMatched;     // 是否已配對消除
 
-    private static final Color BACK_COLOR = new Color(70, 130, 180);
-    private static final Color FRONT_COLOR = Color.WHITE;
+    private static final Color BACK_COLOR = new Color(70, 130, 180); // 背面鋼藍色
+    private static final Color FRONT_COLOR = Color.WHITE;            // 正面白色
 
     public CardButton(String symbol) {
         this.symbol = symbol;
@@ -184,7 +212,7 @@ abstract class CardButton extends JButton {
         this.isMatched = false;
 
         setFont(new Font("Microsoft JhengHei", Font.BOLD, 24));
-        setFocusPainted(false);
+        setFocusPainted(false); // 移除按鈕點擊時的虛線框
         updateAppearance();
     }
 
@@ -192,16 +220,19 @@ abstract class CardButton extends JButton {
     public boolean isFaceUp() { return isFaceUp; }
     public boolean isMatched() { return isMatched; }
 
+    // 翻開卡片
     public void flipUp() {
         this.isFaceUp = true;
         updateAppearance();
     }
 
+    // 蓋回卡片
     public void flipDown() {
         this.isFaceUp = false;
         updateAppearance();
     }
 
+    // 標記為已配對完成並停用點擊
     public void setMatched() {
         this.isMatched = true;
         this.isFaceUp = true;
@@ -209,10 +240,12 @@ abstract class CardButton extends JButton {
         updateAppearance();
     }
 
-    protected abstract Color getMatchedColor();
-    public abstract void onMatch(MemoryGameGUI game);
-    public abstract boolean countsTowardWin();
+    // --- 以下為抽象方法，交由子類別實作（多型 Polymorphism） ---
+    protected abstract Color getMatchedColor();      // 配對成功後的背景顏色
+    public abstract void onMatch(MemoryGameGUI game);// 配對成功時觸發的效果
+    public abstract boolean countsTowardWin();       // 是否計入過關進度
 
+    // 依據目前卡片狀態更新按鈕文字與配色
     private void updateAppearance() {
         if (isMatched) {
             setText(symbol);
@@ -229,12 +262,12 @@ abstract class CardButton extends JButton {
     }
 }
 
-// 4-1. 一般字牌
+// 4-1. 一般字牌：+10 分，計入過關進度
 class NormalCard extends CardButton {
     public NormalCard(String symbol) { super(symbol); }
 
     @Override
-    protected Color getMatchedColor() { return new Color(220, 220, 220); }
+    protected Color getMatchedColor() { return new Color(220, 220, 220); } // 淺灰色
 
     @Override
     public void onMatch(MemoryGameGUI game) {
@@ -246,12 +279,12 @@ class NormalCard extends CardButton {
     public boolean countsTowardWin() { return true; }
 }
 
-// 4-2. 加分牌 (Bonus)
+// 4-2. 加分牌 (Bonus)：+50 分，不計入過關進度
 class BonusCard extends CardButton {
     public BonusCard(String symbol) { super(symbol); }
 
     @Override
-    protected Color getMatchedColor() { return new Color(255, 223, 100); }
+    protected Color getMatchedColor() { return new Color(255, 223, 100); } // 金黃色
 
     @Override
     public void onMatch(MemoryGameGUI game) {
@@ -263,12 +296,12 @@ class BonusCard extends CardButton {
     public boolean countsTowardWin() { return false; }
 }
 
-// 4-3. 炸彈牌 (Bomb)
+// 4-3. 炸彈牌 (Bomb)：-30 分並彈出警告，不計入過關進度
 class BombCard extends CardButton {
     public BombCard(String symbol) { super(symbol); }
 
     @Override
-    protected Color getMatchedColor() { return new Color(255, 160, 160); }
+    protected Color getMatchedColor() { return new Color(255, 160, 160); } // 淡紅色
 
     @Override
     public void onMatch(MemoryGameGUI game) {
@@ -286,8 +319,12 @@ class BombCard extends CardButton {
     public boolean countsTowardWin() { return false; }
 }
 
-// 5. 牌組工廠類別 (Simple Factory)
+/**
+ * 5. 牌組工廠類別 (Simple Factory Pattern)
+ * 依據難度與是否啟用特殊牌，集中負責建立並洗勻一整副卡片。
+ */
 class CardFactory {
+    // 最多支援到 6x6 (18 對) 以上所需之英文字母符號
     private static final String[] NORMAL_SYMBOLS = {
         "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L",
         "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X"
@@ -298,6 +335,7 @@ class CardFactory {
         List<CardButton> deck = new ArrayList<>();
         int specialPairs = 0;
 
+        // 若開啟特殊牌模式，加入加分牌與炸彈牌
         if (enableSpecialCards) {
             deck.add(new BonusCard("★"));
             deck.add(new BonusCard("★"));
@@ -305,6 +343,7 @@ class CardFactory {
             deck.add(new BombCard("爆"));
             specialPairs = 2;
 
+            // 困難模式額外增加一組炸彈牌提高挑戰性
             if (difficulty == Difficulty.HARD) {
                 deck.add(new BombCard("雷"));
                 deck.add(new BombCard("雷"));
@@ -312,6 +351,7 @@ class CardFactory {
             }
         }
 
+        // 剩餘配對數全部填入一般英文字牌
         int normalPairs = totalPairs - specialPairs;
         for (int i = 0; i < normalPairs; i++) {
             String symbol = NORMAL_SYMBOLS[i];
@@ -319,12 +359,15 @@ class CardFactory {
             deck.add(new NormalCard(symbol));
         }
 
-        Collections.shuffle(deck);
+        Collections.shuffle(deck); // 隨機洗牌
         return deck;
     }
 }
 
-// 6. 遊戲主視窗類別
+/**
+ * 6. 遊戲主視窗類別 (MemoryGameGUI)
+ * 整合 Swing 介面、遊戲狀態機、翻牌判定與計時器控制。
+ */
 public class MemoryGameGUI extends JFrame {
     private Difficulty currentDifficulty;
     private boolean enableSpecialCards = true;
@@ -336,11 +379,13 @@ public class MemoryGameGUI extends JFrame {
     private final JComboBox<Difficulty> difficultyBox;
     private final JCheckBox specialCardCheckBox;
 
-    private CardButton firstCard = null;
-    private CardButton secondCard = null;
-    private boolean isChecking = false;
-    private Timer flipBackTimer;
+    // 遊戲回合狀態變數
+    private CardButton firstCard = null;  // 當前回合翻開的第一張牌
+    private CardButton secondCard = null; // 當前回合翻開的第二張牌
+    private boolean isChecking = false;   // 防止玩家在蓋牌動畫期間連點第三張牌
+    private Timer flipBackTimer;          // 配對失敗後延遲蓋回的計時器
 
+    // 分數與進度變數
     private int attempts = 0;
     private int score = 0;
     private int matchedNormalPairs = 0;
@@ -354,15 +399,16 @@ public class MemoryGameGUI extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLayout(new BorderLayout(10, 10));
 
-        // 上方工具列
+        // --- 上方工具列區塊 ---
         JPanel topPanel = new JPanel(new BorderLayout(5, 5));
         topPanel.setBorder(BorderFactory.createEmptyBorder(10, 15, 0, 15));
 
+        // 緊湊水平間距 (5px)，避免按鈕在小視窗寬度下被擠出畫面
         JPanel controlBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 0));
         JLabel diffLabel = new JLabel("難度：");
         diffLabel.setFont(new Font("Microsoft JhengHei", Font.BOLD, 14));
 
-        // 先初始化 specialCardCheckBox
+        // 特殊牌開關（先於 difficultyBox 初始化，避免監聽器發生 NullPointerException）
         specialCardCheckBox = new JCheckBox("啟用特殊牌", true);
         specialCardCheckBox.setFont(new Font("Microsoft JhengHei", Font.PLAIN, 14));
         specialCardCheckBox.setFocusPainted(false);
@@ -370,6 +416,7 @@ public class MemoryGameGUI extends JFrame {
             startNewGame(currentDifficulty, specialCardCheckBox.isSelected())
         );
 
+        // 難度選擇下拉選單
         difficultyBox = new JComboBox<>(Difficulty.values());
         difficultyBox.setFont(new Font("Microsoft JhengHei", Font.PLAIN, 14));
         difficultyBox.addActionListener(e -> {
@@ -379,6 +426,7 @@ public class MemoryGameGUI extends JFrame {
             }
         });
 
+        // 功能按鈕
         JButton restartBtn = new JButton("重新開始");
         restartBtn.setFont(new Font("Microsoft JhengHei", Font.PLAIN, 14));
         restartBtn.addActionListener(e ->
@@ -400,13 +448,14 @@ public class MemoryGameGUI extends JFrame {
         controlBar.add(leaderboardBtn);
         controlBar.add(rulesBtn);
 
-        // 第二排分數與進度列
+        // 第二排：分數與字牌進度顯示列
         JPanel infoBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 2));
         scoreLabel = new JLabel("分數：0  |  步數：0  |  字牌進度：0 / 0");
         scoreLabel.setFont(new Font("Microsoft JhengHei", Font.BOLD, 15));
         scoreLabel.setForeground(new Color(0, 102, 204));
         infoBar.add(scoreLabel);
 
+        // 第三排：即時提示訊息列
         statusLabel = new JLabel("", SwingConstants.CENTER);
         statusLabel.setFont(new Font("Microsoft JhengHei", Font.BOLD, 14));
         statusLabel.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
@@ -416,7 +465,7 @@ public class MemoryGameGUI extends JFrame {
         topPanel.add(statusLabel, BorderLayout.SOUTH);
         add(topPanel, BorderLayout.NORTH);
 
-        // 中間牌桌區域
+        // --- 中間牌桌區域 ---
         boardPanel = new JPanel();
         boardPanel.setBorder(BorderFactory.createEmptyBorder(10, 15, 15, 15));
         add(boardPanel, BorderLayout.CENTER);
@@ -424,6 +473,7 @@ public class MemoryGameGUI extends JFrame {
         startNewGame(currentDifficulty, enableSpecialCards);
     }
 
+    // 顯示遊戲規則說明視窗
     private void showRulesDialog() {
         String rules =
             "【遊戲目標】\n" +
@@ -445,6 +495,7 @@ public class MemoryGameGUI extends JFrame {
         JOptionPane.showMessageDialog(this, rules, "遊戲規則說明", JOptionPane.INFORMATION_MESSAGE);
     }
 
+    // 顯示指定難度的 Top 10 排行榜視窗（含清除功能）
     private void showLeaderboardDialog(Difficulty difficulty) {
         List<ScoreRecord> topList = leaderboardManager.getTopRecords(difficulty, 10);
 
@@ -458,6 +509,7 @@ public class MemoryGameGUI extends JFrame {
             return;
         }
 
+        // 建立唯讀表格模型
         String[] columns = {"名次", "玩家名稱", "分數", "步數"};
         DefaultTableModel model = new DefaultTableModel(columns, 0) {
             @Override
@@ -479,6 +531,7 @@ public class MemoryGameGUI extends JFrame {
         JScrollPane scrollPane = new JScrollPane(table);
         scrollPane.setPreferredSize(new Dimension(360, 220));
 
+        // 自訂視窗底部按鈕
         Object[] options = {"關閉", "清除排行榜"};
         int choice = JOptionPane.showOptionDialog(
             this,
@@ -491,6 +544,7 @@ public class MemoryGameGUI extends JFrame {
             options[0]
         );
 
+        // 若點擊「清除排行榜」(索引為 1)，跳出二次確認視窗
         if (choice == 1) {
             int confirm = JOptionPane.showConfirmDialog(
                 this,
@@ -512,11 +566,13 @@ public class MemoryGameGUI extends JFrame {
         }
     }
 
+    // 供 CardButton 子類別透過多型回呼加減分
     public void addScore(int delta) {
         this.score += delta;
         updateScoreBoard();
     }
 
+    // 供 CardButton 子類別更新上方狀態提示文字
     public void setStatusMessage(String msg) {
         statusLabel.setText(msg);
     }
@@ -529,7 +585,9 @@ public class MemoryGameGUI extends JFrame {
         );
     }
 
+    // 初始化或重新開始一局新遊戲
     private void startNewGame(Difficulty difficulty, boolean useSpecialCards) {
+        // 中斷前一局尚未執行完畢的蓋牌計時器，避免重開後誤蓋新局的卡片
         if (flipBackTimer != null && flipBackTimer.isRunning()) {
             flipBackTimer.stop();
         }
@@ -542,9 +600,11 @@ public class MemoryGameGUI extends JFrame {
         this.totalNormalPairs = 0;
         resetSelection();
 
+        // 重建牌桌網格
         boardPanel.removeAll();
         boardPanel.setLayout(new GridLayout(difficulty.getRows(), difficulty.getCols(), 8, 8));
 
+        // 透過工廠取得已洗勻的牌組並掛載點擊事件
         List<CardButton> deck = CardFactory.createDeck(difficulty, useSpecialCards);
         int normalCardCount = 0;
         for (CardButton card : deck) {
@@ -563,6 +623,7 @@ public class MemoryGameGUI extends JFrame {
             setStatusMessage("純字牌模式：請配對所有英文字牌過關！");
         }
 
+        // 依據難度動態調整視窗大小並置中顯示
         setSize(difficulty.getWindowWidth(), difficulty.getWindowHeight());
         setLocationRelativeTo(null);
 
@@ -570,7 +631,9 @@ public class MemoryGameGUI extends JFrame {
         boardPanel.repaint();
     }
 
+    // 處理玩家點擊卡片事件
     private void handleCardClick(CardButton clickedCard) {
+        // 若正在判定配對、或該牌已翻開／已配對完成，則忽略點擊
         if (isChecking || clickedCard.isFaceUp() || clickedCard.isMatched()) {
             return;
         }
@@ -587,6 +650,7 @@ public class MemoryGameGUI extends JFrame {
         }
     }
 
+    // 檢查翻開的兩張卡片是否配對成功
     private void checkMatch() {
         if (firstCard.getSymbol().equals(secondCard.getSymbol())) {
             firstCard.setMatched();
@@ -596,10 +660,12 @@ public class MemoryGameGUI extends JFrame {
                 matchedNormalPairs++;
             }
 
+            // 呼叫多型方法執行該卡片對應的效果（加分／扣分／警告視窗）
             firstCard.onMatch(this);
             updateScoreBoard();
             resetSelection();
 
+            // 過關判定：所有一般字牌皆已配對完成
             if (matchedNormalPairs == totalNormalPairs) {
                 int bonus = currentDifficulty.calculateAttemptsBonus(attempts);
                 int baseScore = score;
@@ -618,6 +684,7 @@ public class MemoryGameGUI extends JFrame {
                     JOptionPane.QUESTION_MESSAGE
                 );
 
+                // 若玩家有輸入名稱則寫入排行榜並自動開啟排行榜視窗
                 if (name != null && !name.trim().isEmpty()) {
                     leaderboardManager.addRecord(
                         new ScoreRecord(name.trim(), currentDifficulty, score, attempts)
@@ -626,6 +693,7 @@ public class MemoryGameGUI extends JFrame {
                 }
             }
         } else {
+            // 配對失敗：暫停 0.8 秒讓玩家記住位置後自動蓋回
             updateScoreBoard();
             setStatusMessage("配對失敗，即將蓋回...");
             flipBackTimer = new Timer(800, e -> {
@@ -639,12 +707,14 @@ public class MemoryGameGUI extends JFrame {
         }
     }
 
+    // 重置本回合的翻牌暫存與鎖定狀態
     private void resetSelection() {
         firstCard = null;
         secondCard = null;
         isChecking = false;
     }
 
+    // 程式進入點：於 Swing 事件派發執行緒 (EDT) 中啟動介面
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             new MemoryGameGUI().setVisible(true);
